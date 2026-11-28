@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Ledger">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<title>Ledger – Income, expenses & budgets</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eaf0ef;--sf:#fff;--ink:#14282b;--mu:#5d7174;--ac:#0f5c63;--acs:#d8ebec;--ok:#2f8f5b;--wn:#c98a12;--ov:#c8402f;--ln:#d5e0df;color-scheme:light;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e191b;--sf:#172528;--ink:#e6f0ef;--mu:#8ea6a8;--ac:#4fb3b9;--acs:#1d3a3d;--ok:#4cbf82;--wn:#e3a93b;--ov:#ef6a58;--ln:#27393c;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e191b;--sf:#172528;--ink:#e6f0ef;--mu:#8ea6a8;--ac:#4fb3b9;--acs:#1d3a3d;--ok:#4cbf82;--wn:#e3a93b;--ov:#ef6a58;--ln:#27393c;color-scheme:dark}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Figtree,system-ui,-apple-system,sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:480px;margin:0 auto;padding:16px 16px 110px}
+h1{font-size:22px;margin:0;font-weight:800}
+button,input,select,textarea{font:inherit;color:inherit}
+.mn{display:flex;align-items:center;justify-content:space-between;margin-bottom:14px}
+.mn button{background:var(--sf);border:1px solid var(--ln);border-radius:12px;width:40px;height:40px;font-size:18px;cursor:pointer}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:18px;padding:16px;margin-bottom:12px}
+.hero{background:var(--ac);color:#fff;border:0;border-radius:24px;padding:20px}
+:root:not([data-theme="light"]) .hero{color:#07201f}
+.hero .big{font-size:44px;font-weight:800;letter-spacing:-1px;line-height:1.1;margin:2px 0 14px}
+.hero small{opacity:.8}
+.two{display:flex;gap:12px}.two>div{flex:1}
+.two b{display:block;font-size:18px}
+.bar{height:10px;border-radius:6px;background:var(--acs);overflow:hidden}
+.hero .bar{background:rgba(255,255,255,.25)}
+.bar i{display:block;height:100%;border-radius:6px;background:var(--ok)}
+.row{padding:12px 0;border-top:1px solid var(--ln)}.row:first-child{border-top:0}
+.rh{display:flex;justify-content:space-between;gap:8px;margin-bottom:6px}
+.mu{color:var(--mu);font-size:14px}
+.st-ok{color:var(--ok)}.st-wn{color:var(--wn)}.st-ov{color:var(--ov)}
+.tx{display:flex;align-items:center;gap:10px;padding:10px 0;border-top:1px solid var(--ln)}
+.tx:first-of-type{border-top:0}
+.tx .m{flex:1;min-width:0}.tx .m div:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.inc{color:var(--ok);font-weight:700}
+.x{background:none;border:0;color:var(--mu);padding:8px;cursor:pointer;font-size:14px}
+.x.arm{color:var(--ov);font-weight:700}
+.dh{margin:16px 4px 6px;font-weight:700;color:var(--mu);font-size:14px}
+.empty{text-align:center;padding:28px 12px;color:var(--mu)}
+nav{position:fixed;left:0;right:0;bottom:0;background:var(--sf);border-top:1px solid var(--ln);display:flex;justify-content:center;padding-bottom:env(safe-area-inset-bottom,0px)}
+nav div{display:flex;width:100%;max-width:480px}
+nav button{flex:1;background:none;border:0;padding:12px 4px 10px;color:var(--mu);font-weight:700;font-size:13px;cursor:pointer}
+nav button.on{color:var(--ac)}
+.fab{position:fixed;right:max(16px,calc(50% - 224px));bottom:calc(76px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;border:0;background:var(--ac);color:#fff;font-size:30px;box-shadow:0 6px 18px rgba(0,0,0,.25);cursor:pointer}
+:root:not([data-theme="light"]) .fab{color:#07201f}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.45);display:none;align-items:flex-end;justify-content:center;z-index:5}
+.ov.show{display:flex}
+.sheet{background:var(--sf);width:100%;max-width:480px;border-radius:24px 24px 0 0;padding:18px 16px calc(18px + env(safe-area-inset-bottom,0px))}
+.seg{display:flex;background:var(--bg);border-radius:12px;padding:4px;margin:12px 0}
+.seg button{flex:1;border:0;background:none;padding:9px;border-radius:9px;font-weight:700;cursor:pointer;color:var(--mu)}
+.seg button.on{background:var(--sf);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}
+input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;border:1px solid var(--ln);background:var(--bg)}
+.go{width:100%;margin-top:16px;padding:14px;border:0;border-radius:14px;background:var(--ac);color:#fff;font-weight:800;cursor:pointer}
+:root:not([data-theme="light"]) .go{color:#07201f}
+.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--ln);margin-top:8px}
+:root:not([data-theme="light"]) .ghost{color:var(--ink)}
+.bi{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
+.bi input{width:130px;text-align:right}
+:focus-visible{outline:3px solid var(--ac);outline-offset:2px}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<button class="fab" id="fab" aria-label="Add transaction" onclick="openSheet()">+</button>
+<nav><div id="tabs"></div></nav>
+<div class="ov" id="ov" onclick="if(event.target===this)closeSheet()">
+ <div class="sheet" role="dialog" aria-label="Add transaction">
+  <h1>Add transaction</h1>
+  <div class="seg" id="seg"></div>
+  <label for="amt">Amount</label><input id="amt" inputmode="decimal" placeholder="0.00">
+  <label for="cat">Category</label><select id="cat"></select>
+  <label for="dt">Date</label><input id="dt" type="date">
+  <label for="nt">Note (optional)</label><input id="nt" placeholder="e.g. Weekly groceries">
+  <div id="err" class="st-ov mu" style="margin-top:8px"></div>
+  <button class="go" onclick="addTx()">Save transaction</button>
+  <button class="go ghost" onclick="closeSheet()">Cancel</button>
+ </div>
+</div>
+<script>
+const EXP=['Housing','Food','Transport','Bills','Health','Fun','Shopping','Other'];
+const INC=['Salary','Freelance','Other income'];
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function load(){try{const v=JSON.parse(localStorage.getItem('ledger1'));if(v&&Array.isArray(v.tx))return Object.assign({del:[],upd:0,budgets:{},cur:'NZD'},v)}catch(e){}return{tx:[],del:[],upd:0,budgets:{},cur:'NZD'}}
+function save(){try{localStorage.setItem('ledger1',JSON.stringify(S))}catch(e){}sync()}
+let syncMsg='',busy=false,again=false;
+function soft(){if(!$('#ov').classList.contains('show')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select')))render()}
+async function sync(){
+ if(busy){again=true;return}busy=true;
+ try{
+  const r=await fetch('/api/data',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(S)});
+  if(r.ok){const m=await r.json();if(!again){S=m;try{localStorage.setItem('ledger1',JSON.stringify(S))}catch(e){}}syncMsg='Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})}
+  else syncMsg=(r.status===401||r.status===403)?'Not allowed – check sign-in':'Sync failed – saved on this phone'
+ }catch(e){syncMsg='Offline – saved on this phone'}
+ busy=false;if(again){again=false;sync();return}soft();
+}
+let S=load(),tab='home',type='expense',armed=null;
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+let month=today().slice(0,7);
+const fmt=n=>new Intl.NumberFormat(undefined,{style:'currency',currency:S.cur,maximumFractionDigits:2,minimumFractionDigits:0}).format(n);
+function shift(d){const[y,m]=month.split('-').map(Number);const t=new Date(y,m-1+d,1);month=t.getFullYear()+'-'+String(t.getMonth()+1).padStart(2,'0');render()}
+function mlabel(){const[y,m]=month.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString(undefined,{month:'long',year:'numeric'})}
+function setTab(t){tab=t;armed=null;render()}
+function stat(spent,b){
+ if(!b)return['mu','No budget set',0];
+ const p=spent/b*100;
+ if(spent>b)return['st-ov','Over by '+fmt(spent-b),100];
+ if(p>=85)return['st-wn',fmt(b-spent)+' left – close to limit',p];
+ return['st-ok',fmt(b-spent)+' left',p];
+}
+function render(){
+ $('#tabs').innerHTML=[['home','Overview'],['tx','Transactions'],['bud','Budgets']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
+ $('#fab').style.display=tab==='bud'?'none':'block';
+ const list=S.tx.filter(t=>t.date.startsWith(month));
+ const inc=list.filter(t=>t.type==='income').reduce((a,t)=>a+t.amount,0);
+ const exp=list.filter(t=>t.type==='expense').reduce((a,t)=>a+t.amount,0);
+ const nav=`<div class="mn"><button onclick="shift(-1)" aria-label="Previous month">‹</button><h1>${mlabel()}</h1><button onclick="shift(1)" aria-label="Next month">›</button></div>`;
+ let h='';
+ if(tab==='bud'){
+  h=`<h1 style="margin-bottom:12px">Monthly budgets</h1><div class="card"><p class="mu" style="margin-top:0">Set a limit for each category. Leave blank for no limit.</p>`+
+  EXP.map(c=>`<div class="bi"><label style="margin:0;color:var(--ink)" for="b_${c}">${c}</label><input id="b_${c}" inputmode="decimal" value="${S.budgets[c]||''}" placeholder="0" onchange="setB('${c}',this.value)"></div>`).join('')+
+  `</div><div class="card"><label for="cur" style="margin-top:0">Currency</label><select id="cur" onchange="S.cur=this.value;S.upd=Date.now();save()">${['NZD','AUD','USD','EUR','GBP','JPY','CAD','SGD','INR'].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select></div>
+  <div class="card"><b>Backup</b><p class="mu">Your data syncs between your phones. Copy the backup text somewhere safe, or paste it here to restore.</p>
+  <textarea id="bk" rows="4" placeholder="Backup text appears here"></textarea>
+  <button class="go ghost" onclick="$('#bk').value=JSON.stringify(S);$('#bk').select()">Show backup</button>
+  <button class="go ghost" onclick="restore()">Restore from text</button><div id="bm" class="mu"></div></div>`;
+ }else if(tab==='tx'){
+  h=nav;
+  if(!list.length)h+=`<div class="card empty">No transactions in ${mlabel()}.<br>Tap + to add one.</div>`;
+  else{
+   const days=[...new Set(list.map(t=>t.date))].sort().reverse();
+   h+=days.map(d=>`<div class="dh">${new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</div><div class="card" style="padding:4px 16px">`+
+    list.filter(t=>t.date===d).map(t=>`<div class="tx"><div class="m"><div>${esc(t.note||t.cat)}</div><div class="mu">${esc(t.cat)}</div></div><div class="${t.type==='income'?'inc':''}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</div><button class="x ${armed===t.id?'arm':''}" onclick="del('${t.id}')" aria-label="Delete">${armed===t.id?'Sure?':'✕'}</button></div>`).join('')+`</div>`).join('');
+  }
+ }else{
+  const tb=EXP.reduce((a,c)=>a+(+S.budgets[c]||0),0);
+  const[,m,p]=stat(exp,tb);
+  h=nav+`<div class="card hero"><small>Net this month</small><div class="big">${fmt(inc-exp)}</div>
+  <div class="two"><div><small>Income</small><b>${fmt(inc)}</b></div><div><small>Spent</small><b>${fmt(exp)}</b></div></div>
+  ${tb?`<div class="bar" style="margin-top:16px"><i style="width:${Math.min(100,p)}%;background:${exp>tb?'var(--ov)':'#fff'}"></i></div><small>${exp>tb?'Over total budget by '+fmt(exp-tb):fmt(tb-exp)+' left of '+fmt(tb)+' budget'}</small>`:`<small style="display:block;margin-top:14px">Set budgets to track limits.</small>`}</div>`;
+  const rows=EXP.map(c=>{const sp=list.filter(t=>t.type==='expense'&&t.cat===c).reduce((a,t)=>a+t.amount,0),b=+S.budgets[c]||0;return{c,sp,b}}).filter(r=>r.sp||r.b);
+  h+=`<div class="card"><b>Spending by category</b>`;
+  if(!rows.length)h+=`<div class="empty">Nothing yet. Add an expense or set a budget.</div>`;
+  h+=rows.sort((a,b)=>b.sp-a.sp).map(r=>{const[cl,tx,pc]=stat(r.sp,r.b);return`<div class="row"><div class="rh"><span>${r.c}</span><span>${fmt(r.sp)}${r.b?' / '+fmt(r.b):''}</span></div><div class="bar"><i style="width:${r.b?Math.min(100,pc):0}%;background:var(--${cl==='st-ov'?'ov':cl==='st-wn'?'wn':'ok'})"></i></div><div class="mu ${cl}" style="margin-top:4px">${tx}</div></div>`}).join('')+`</div>`;
+ }
+ $('#app').innerHTML=h+`<p class="mu" style="text-align:center;font-size:13px">${syncMsg}</p>`;
+}
+function setB(c,v){S.upd=Date.now();const n=parseFloat(v);if(n>0)S.budgets[c]=n;else delete S.budgets[c];save()}
+function restore(){try{const v=JSON.parse($('#bk').value);if(!v||!Array.isArray(v.tx))throw 0;S={tx:v.tx,del:v.del||[],upd:Date.now(),budgets:v.budgets||{},cur:v.cur||'NZD'};save();render();$('#bm').textContent='Restored.'}catch(e){$('#bm').textContent='That text isn’t a valid backup.'}}
+function del(id){if(armed===id){S.tx=S.tx.filter(t=>t.id!==id);S.del.push(id);armed=null;save()}else armed=id;render()}
+function setType(t){type=t;fillCats()}
+function fillCats(){$('#cat').innerHTML=(type==='expense'?EXP:INC).map(c=>`<option>${c}</option>`).join('');
+ $('#seg').innerHTML=['expense','income'].map(t=>`<button class="${type===t?'on':''}" onclick="setType('${t}')">${t==='expense'?'Expense':'Income'}</button>`).join('')}
+function openSheet(){type='expense';fillCats();$('#amt').value='';$('#nt').value='';$('#err').textContent='';$('#dt').value=month===today().slice(0,7)?today():month+'-01';$('#ov').classList.add('show');setTimeout(()=>$('#amt').focus(),50)}
+function closeSheet(){$('#ov').classList.remove('show')}
+function addTx(){
+ const a=parseFloat($('#amt').value.replace(',','.'));
+ if(!(a>0)){$('#err').textContent='Enter an amount greater than 0.';return}
+ if(!$('#dt').value){$('#err').textContent='Choose a date.';return}
+ S.tx.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type,amount:a,cat:$('#cat').value,date:$('#dt').value,note:$('#nt').value.trim()});
+ save();month=$('#dt').value.slice(0,7);closeSheet();tab=tab==='bud'?'home':tab;render();
+}
+render();sync();document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+</script>
+</body>
+</html>
