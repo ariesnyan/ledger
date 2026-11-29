@@ -134,10 +134,34 @@ async function aesEnc(obj){const iv=crypto.getRandomValues(new Uint8Array(12));c
 async function aesDec(o,k){return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},k,un64(o.ct))))}
 async function saveLock(){try{localStorage.setItem('ledger_lock',JSON.stringify(await aesEnc({ok:1})))}catch(e){}}
 const LOCK=()=>{try{return JSON.parse(localStorage.getItem('ledger_lock'))}catch(e){return null}};
+let joinMode=false;
+function setJoin(v){joinMode=v;showLock()}
 function showLock(){
- const has=!!LOCK();
- $('#lk').innerHTML=`<div class="sheet" style="border-radius:24px;margin:auto;max-width:360px"><h1>${has?'Enter passcode':'Create passcode'}</h1><p class="mu">${has?'Unlock your ledger.':'Choose at least 6 characters. Use the same passcode on your other phone. It can’t be recovered if forgotten.'}</p><input id="pc1" type="password" autocomplete="off" placeholder="Passcode" onkeydown="if(event.key==='Enter')unlock()">${has?'':'<input id="pc2" type="password" autocomplete="off" placeholder="Confirm passcode" style="margin-top:8px">'}<div id="pe" class="st-ov mu" style="margin-top:8px"></div><button class="go" onclick="unlock()">${has?'Unlock':'Create passcode'}</button>${has?'<button class="go ghost" id="rs" onclick="resetPhone()">Forgot passcode? Reset this phone</button>':''}</div>`;
- $('#lk').style.display='flex';setTimeout(()=>$('#pc1').focus(),50)}
+ const has=!!LOCK(),j=!has&&joinMode;
+ const T=has?'Enter passcode':j?'Join with existing passcode':'Create passcode';
+ const P=has?'Unlock your ledger.':j?'For a new phone. Enter the same repository, a token made for this phone, and your existing passcode.':'First phone: choose at least 6 characters. You will use the same passcode on your other phone. It can’t be recovered if forgotten.';
+ const F=j?`<input id="jr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><input id="jt" type="password" autocomplete="off" placeholder="Access token for this phone" style="margin-top:8px"><input id="jp" type="password" autocomplete="off" placeholder="Existing passcode" style="margin-top:8px" onkeydown="if(event.key==='Enter')joinDevice()">`:`<input id="pc1" type="password" autocomplete="off" placeholder="Passcode" onkeydown="if(event.key==='Enter')unlock()">${has?'':'<input id="pc2" type="password" autocomplete="off" placeholder="Confirm passcode" style="margin-top:8px">'}`;
+ const B=j?'<button class="go" onclick="joinDevice()">Join</button><button class="go ghost" onclick="setJoin(false)">Back</button>':`<button class="go" onclick="unlock()">${has?'Unlock':'Create passcode'}</button>${has?'<button class="go ghost" id="rs" onclick="resetPhone()">Forgot passcode? Reset this phone</button>':'<button class="go ghost" onclick="setJoin(true)">Already use Ledger on another phone? Join it</button>'}`;
+ $('#lk').innerHTML=`<div class="sheet" style="border-radius:24px;margin:auto;max-width:360px"><h1>${T}</h1><p class="mu">${P}</p>${F}<div id="pe" class="st-ov mu" style="margin-top:8px"></div>${B}</div>`;
+ $('#lk').style.display='flex';setTimeout(()=>{const f=$('#pc1')||$('#jr');if(f)f.focus()},50)}
+async function joinDevice(){
+ const repo=$('#jr').value.trim(),token=$('#jt').value.trim(),p=$('#jp').value,e=$('#pe');
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token||!p){e.textContent='Fill in all three fields.';return}
+ e.textContent='Checking…';
+ try{
+  const r=await fetch(`https://api.github.com/repos/${repo}/contents/data.json?_=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+  if(r.status===401||r.status===403){e.textContent='Token rejected. Check it was made for this repository.';return}
+  if(r.status===404){e.textContent='No data found. Check the repository name, and make sure your first phone has synced once.';return}
+  if(!r.ok){e.textContent='Could not reach GitHub.';return}
+  const o=JSON.parse(dec((await r.json()).content));
+  if(o.v!==2){e.textContent='Data is not encrypted yet. Open the app on your first phone and let it sync once.';return}
+  const k=await derive(p,un64(o.salt));
+  try{await aesDec(o,k)}catch(x){e.textContent='Wrong passcode.';return}
+  PC=p;K=k;SALT=o.salt;await saveLock();
+  try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(x){}
+  $('#lk').style.display='none';render();sync();
+ }catch(x){e.textContent='Something went wrong. Check your connection.'}
+}
 async function unlock(){
  const p=$('#pc1').value,o=LOCK(),e=$('#pe');
  try{
