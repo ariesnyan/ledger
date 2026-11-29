@@ -64,6 +64,9 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
 :root:not([data-theme="light"]) .ghost{color:var(--ink)}
 .bi{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
 .bi input{width:130px;text-align:right}
+#toast{position:fixed;left:50%;transform:translate(-50%,-20px);top:calc(12px + env(safe-area-inset-top,0px));z-index:30;background:var(--ok);color:#fff;padding:10px 16px;border-radius:14px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;max-width:90%;text-align:center}
+#toast.show{opacity:1;transform:translate(-50%,0)}#toast.bad{background:var(--ov)}
+:root:not([data-theme="light"]) #toast{color:#07201f}
 #lk{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;align-items:center;padding:16px;overflow:auto}
 :focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 </style>
@@ -71,6 +74,7 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
 <body>
 <main id="app"></main>
 <div id="lk"></div>
+<div id="toast" role="status"></div>
 <button class="fab" id="fab" aria-label="Add transaction" onclick="openSheet()">+</button>
 <nav><div id="tabs"></div></nav>
 <div class="ov" id="ov" onclick="if(event.target===this)closeSheet()">
@@ -93,7 +97,9 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function load(){try{const v=JSON.parse(localStorage.getItem('ledger1'));if(v&&Array.isArray(v.tx))return Object.assign({del:[],upd:0,budgets:{},cur:'NZD'},v)}catch(e){}return{tx:[],del:[],upd:0,budgets:{},cur:'NZD'}}
 function save(){try{localStorage.setItem('ledger1',JSON.stringify(S))}catch(e){}sync()}
-let syncMsg='',busy=false,again=false;
+let syncMsg='',busy=false,again=false,man=false;
+function toast(m){const t=$('#toast');t.textContent=m;t.className='show'+(m.startsWith('Synced')||m==='Syncing…'||m==='Connecting…'?'':' bad');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',m==='Syncing…'?8000:3500)}
+function syncNow(){man=true;syncMsg='Syncing…';toast(syncMsg);sync()}
 const GH=()=>{try{return JSON.parse(localStorage.getItem('ledger_gh'))}catch(e){return null}};
 const enc=t=>btoa(unescape(encodeURIComponent(t))),dec=b=>decodeURIComponent(escape(atob(b)));
 function merge(a,b){
@@ -122,10 +128,10 @@ async function sync(){
    if(w.status!==409&&w.status!==422)throw new Error(w.status);
   }
  }catch(e){const c=String(e.message);syncMsg=c==='pc'?'Passcode doesn’t match your other phone':(c==='401'||c==='403')?'Token rejected – re-enter it in Budgets':c==='404'?'Repository not found – check name and token':'Offline – saved on this phone'}
- busy=false;if(again){again=false;sync();return}soft();
+ busy=false;if(again){again=false;sync();return}if(man||!syncMsg.startsWith('Synced'))toast(syncMsg);man=false;soft();
 }
-function syncCard(){const g=GH();return g?`<div class="card"><b>Sync</b><p class="mu">Connected to ${esc(g.repo)}. Changes sync between your phones automatically.</p><button class="go ghost" onclick="sync()">Sync now</button><button class="go ghost" onclick="ghOff()">Disconnect this phone</button></div>`:`<div class="card"><b>Sync between phones</b><p class="mu">Enter your private data repository and access token.</p><label for="ghr">Repository (owner/name)</label><input id="ghr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><label for="ght">Access token</label><input id="ght" type="password" autocomplete="off"><button class="go" onclick="ghSave()">Save and sync</button><div id="gm" class="mu st-ov"></div></div>`}
-function ghSave(){const repo=$('#ghr').value.trim(),token=$('#ght').value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){$('#gm').textContent='Enter the repository as owner/name and paste a token.';return}try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(e){}syncMsg='Connecting…';sync()}
+function syncCard(){const g=GH();return g?`<div class="card"><b>Sync</b><p class="mu">Connected to ${esc(g.repo)}. Changes sync between your phones automatically.</p><p class="mu" style="font-weight:700">Status: ${esc(syncMsg||'Not synced yet')}</p><button class="go ghost" onclick="syncNow()">Sync now</button><button class="go ghost" onclick="ghOff()">Disconnect this phone</button></div>`:`<div class="card"><b>Sync between phones</b><p class="mu">Enter your private data repository and access token.</p><label for="ghr">Repository (owner/name)</label><input id="ghr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><label for="ght">Access token</label><input id="ght" type="password" autocomplete="off"><button class="go" onclick="ghSave()">Save and sync</button><div id="gm" class="mu st-ov"></div></div>`}
+function ghSave(){const repo=$('#ghr').value.trim(),token=$('#ght').value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){$('#gm').textContent='Enter the repository as owner/name and paste a token.';return}try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(e){}syncMsg='Connecting…';man=true;toast(syncMsg);sync()}
 function ghOff(){try{localStorage.removeItem('ledger_gh')}catch(e){}syncMsg='Sync is off';render()}
 let PC=null,K=null,SALT=null,hidAt=0;
 const b64=u=>{let t='';for(const x of u)t+=String.fromCharCode(x);return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
