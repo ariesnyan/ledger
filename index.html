@@ -87,7 +87,7 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
  </div>
 </div>
 <script>
-const EXP=['Housing','Food','Transport','Bills (Electric, Water, Internet)','Health','Fun','Shopping','Other'];
+const EXP=['Housing','Food','Transport','Bills','Health','Fun','Shopping','Other'];
 const INC=['Salary','Freelance','Other income'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -99,8 +99,8 @@ const enc=t=>btoa(unescape(encodeURIComponent(t))),dec=b=>decodeURIComponent(esc
 function merge(a,b){
  const del=[...new Set([...(a.del||[]),...(b.del||[])])],m=new Map();
  for(const t of [...(a.tx||[]),...(b.tx||[])])m.set(t.id,t);
- const base=(b.upd||0)>=(a.upd||0)?b:a;
- return{tx:[...m.values()].filter(t=>!del.includes(t.id)),del,budgets:base.budgets||{},cur:base.cur||'NZD',upd:Math.max(a.upd||0,b.upd||0)};
+ const base=(b.upd||0)>=(a.upd||0)?b:a;const bm={...(a.bm||{})};for(const k in (b.bm||{}))if(!bm[k]||b.bm[k].u>=bm[k].u)bm[k]=b.bm[k];
+ return{tx:[...m.values()].filter(t=>!del.includes(t.id)),del,bm,budgets:base.budgets||{},cur:base.cur||'NZD',upd:Math.max(a.upd||0,b.upd||0)};
 }
 function soft(){if(!$('#ov').classList.contains('show')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select')))render()}
 function ghReq(method,body){const g=GH();return fetch(`https://api.github.com/repos/${g.repo}/contents/data.json`+(method==='GET'?'?_='+Date.now():''),{method,cache:'no-store',headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
@@ -197,10 +197,11 @@ function render(){
  const inc=list.filter(t=>t.type==='income').reduce((a,t)=>a+t.amount,0);
  const exp=list.filter(t=>t.type==='expense').reduce((a,t)=>a+t.amount,0);
  const nav=`<div class="mn"><button onclick="shift(-1)" aria-label="Previous month">‹</button><h1>${mlabel()}</h1><button onclick="shift(1)" aria-label="Next month">›</button></div>`;
+ const B=effB(month),ro=month<today().slice(0,7);
  let h='';
  if(tab==='bud'){
-  h=`<h1 style="margin-bottom:12px">Monthly budgets</h1><div class="card"><p class="mu" style="margin-top:0">Set a limit for each category. Leave blank for no limit.</p>`+
-  EXP.map(c=>`<div class="bi"><label style="margin:0;color:var(--ink)" for="b_${c}">${c}</label><input id="b_${c}" inputmode="decimal" value="${S.budgets[c]||''}" placeholder="0" onchange="setB('${c}',this.value)"></div>`).join('')+
+  h=nav+`<div class="card"><p class="mu" style="margin-top:0">${ro?'Past months are locked so your history stays unchanged.':'Changes apply to '+mlabel()+' and later months. Earlier months keep their budgets. Leave blank for no limit.'}</p>`+
+  EXP.map(c=>`<div class="bi"><label style="margin:0;color:var(--ink)" for="b_${c}">${c}</label><input id="b_${c}" inputmode="decimal" value="${B[c]||''}" ${ro?'disabled':''} placeholder="0" onchange="setB('${c}',this.value)"></div>`).join('')+
   `</div><div class="card"><label for="cur" style="margin-top:0">Currency</label><select id="cur" onchange="S.cur=this.value;S.upd=Date.now();save()">${['NZD','AUD','USD','EUR','GBP','JPY','CAD','SGD','INR'].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select></div>
   ${syncCard()}<button class="go ghost" style="margin:0 0 12px" onclick="lockNow()">Lock now</button><div class="card"><b>Backup</b><p class="mu">Copy the backup text somewhere safe, or paste it here to restore.</p>
   <textarea id="bk" rows="4" placeholder="Backup text appears here"></textarea>
@@ -215,20 +216,21 @@ function render(){
     list.filter(t=>t.date===d).map(t=>`<div class="tx"><div class="m"><div>${esc(t.note||t.cat)}</div><div class="mu">${esc(t.cat)}</div></div><div class="${t.type==='income'?'inc':''}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</div><button class="x ${armed===t.id?'arm':''}" onclick="del('${t.id}')" aria-label="Delete">${armed===t.id?'Sure?':'✕'}</button></div>`).join('')+`</div>`).join('');
   }
  }else{
-  const tb=EXP.reduce((a,c)=>a+(+S.budgets[c]||0),0);
+  const tb=EXP.reduce((a,c)=>a+(+B[c]||0),0);
   const[,m,p]=stat(exp,tb);
   h=nav+`<div class="card hero"><small>Net this month</small><div class="big">${fmt(inc-exp)}</div>
   <div class="two"><div><small>Income</small><b>${fmt(inc)}</b></div><div><small>Spent</small><b>${fmt(exp)}</b></div></div>
   ${tb?`<div class="bar" style="margin-top:16px"><i style="width:${Math.min(100,p)}%;background:${exp>tb?'var(--ov)':'#fff'}"></i></div><small>${exp>tb?'Over total budget by '+fmt(exp-tb):fmt(tb-exp)+' left of '+fmt(tb)+' budget'}</small>`:`<small style="display:block;margin-top:14px">Set budgets to track limits.</small>`}</div>`;
-  const rows=EXP.map(c=>{const sp=list.filter(t=>t.type==='expense'&&t.cat===c).reduce((a,t)=>a+t.amount,0),b=+S.budgets[c]||0;return{c,sp,b}}).filter(r=>r.sp||r.b);
+  const rows=EXP.map(c=>{const sp=list.filter(t=>t.type==='expense'&&t.cat===c).reduce((a,t)=>a+t.amount,0),b=+B[c]||0;return{c,sp,b}}).filter(r=>r.sp||r.b);
   h+=`<div class="card"><b>Spending by category</b>`;
   if(!rows.length)h+=`<div class="empty">Nothing yet. Add an expense or set a budget.</div>`;
   h+=rows.sort((a,b)=>b.sp-a.sp).map(r=>{const[cl,tx,pc]=stat(r.sp,r.b);return`<div class="row"><div class="rh"><span>${r.c}</span><span>${fmt(r.sp)}${r.b?' / '+fmt(r.b):''}</span></div><div class="bar"><i style="width:${r.b?Math.min(100,pc):0}%;background:var(--${cl==='st-ov'?'ov':cl==='st-wn'?'wn':'ok'})"></i></div><div class="mu ${cl}" style="margin-top:4px">${tx}</div></div>`}).join('')+`</div>`;
  }
  $('#app').innerHTML=h+`<p class="mu" style="text-align:center;font-size:13px">${syncMsg}</p>`;
 }
-function setB(c,v){S.upd=Date.now();const n=parseFloat(v);if(n>0)S.budgets[c]=n;else delete S.budgets[c];save()}
-function restore(){try{const v=JSON.parse($('#bk').value);if(!v||!Array.isArray(v.tx))throw 0;S={tx:v.tx,del:v.del||[],upd:Date.now(),budgets:v.budgets||{},cur:v.cur||'NZD'};save();render();$('#bm').textContent='Restored.'}catch(e){$('#bm').textContent='That text isn’t a valid backup.'}}
+function effB(m){let best=null;for(const k in (S.bm||{}))if(k<=m&&(!best||k>best))best=k;return best?S.bm[best].b:(S.budgets||{})}
+function setB(c,v){const n=parseFloat(v);S.bm=S.bm||{};const b=Object.assign({},S.bm[month]?S.bm[month].b:effB(month));if(n>0)b[c]=n;else delete b[c];S.bm[month]={u:Date.now(),b};save()}
+function restore(){try{const v=JSON.parse($('#bk').value);if(!v||!Array.isArray(v.tx))throw 0;S={tx:v.tx,del:v.del||[],upd:Date.now(),bm:v.bm||{},budgets:v.budgets||{},cur:v.cur||'NZD'};save();render();$('#bm').textContent='Restored.'}catch(e){$('#bm').textContent='That text isn’t a valid backup.'}}
 function del(id){if(armed===id){S.tx=S.tx.filter(t=>t.id!==id);S.del.push(id);armed=null;save()}else armed=id;render()}
 function setType(t){type=t;fillCats()}
 function fillCats(){$('#cat').innerHTML=(type==='expense'?EXP:INC).map(c=>`<option>${c}</option>`).join('');
