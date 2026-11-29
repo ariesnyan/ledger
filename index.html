@@ -64,11 +64,13 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
 :root:not([data-theme="light"]) .ghost{color:var(--ink)}
 .bi{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
 .bi input{width:130px;text-align:right}
+#lk{position:fixed;inset:0;z-index:20;background:var(--bg);display:none;align-items:center;padding:16px;overflow:auto}
 :focus-visible{outline:3px solid var(--ac);outline-offset:2px}
 </style>
 </head>
 <body>
 <main id="app"></main>
+<div id="lk"></div>
 <button class="fab" id="fab" aria-label="Add transaction" onclick="openSheet()">+</button>
 <nav><div id="tabs"></div></nav>
 <div class="ov" id="ov" onclick="if(event.target===this)closeSheet()">
@@ -103,26 +105,53 @@ function merge(a,b){
 function soft(){if(!$('#ov').classList.contains('show')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select')))render()}
 function ghReq(method,body){const g=GH();return fetch(`https://api.github.com/repos/${g.repo}/contents/data.json`+(method==='GET'?'?_='+Date.now():''),{method,cache:'no-store',headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
 async function sync(){
- if(!GH()){syncMsg='Sync is off – set it up in Budgets';return}
+ if(!K)return;if(!GH()){syncMsg='Sync is off – set it up in Budgets';return}
  if(busy){again=true;return}busy=true;
  try{
   syncMsg='Sync conflict – try again';
   for(let i=0;i<3;i++){
-   const r=await ghReq('GET');let sha,remote={tx:[],del:[],budgets:{},cur:'NZD',upd:0};
-   if(r.ok){const j=await r.json();sha=j.sha;try{remote=JSON.parse(dec(j.content))}catch(e){}}
+   const r=await ghReq('GET');let sha,legacy=false,remote={tx:[],del:[],budgets:{},cur:'NZD',upd:0};
+   if(r.ok){const j=await r.json();sha=j.sha;let o={};try{o=JSON.parse(dec(j.content))}catch(e){}
+    if(o.v===2){let k=K;if(o.salt!==SALT)k=await derive(PC,un64(o.salt));try{remote=await aesDec(o,k)}catch(e){throw new Error('pc')}if(k!==K){K=k;SALT=o.salt;await saveLock()}}
+    else if(Array.isArray(o.tx)){remote=o;legacy=true}}
    else if(r.status!==404)throw new Error(r.status);
    const m=merge(remote,S);
-   if(sha&&JSON.stringify(m)===JSON.stringify(remote)){if(!again){S=m;localStorage.setItem('ledger1',JSON.stringify(S))}syncMsg='Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});break}
-   const w=await ghReq('PUT',{message:'sync',content:enc(JSON.stringify(m)),sha});
+   if(sha&&!legacy&&JSON.stringify(m)===JSON.stringify(remote)){if(!again){S=m;localStorage.setItem('ledger1',JSON.stringify(S))}syncMsg='Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});break}
+   const w=await ghReq('PUT',{message:'sync',content:enc(JSON.stringify(await aesEnc(m))),sha});
    if(w.ok){if(!again){S=m;localStorage.setItem('ledger1',JSON.stringify(S))}syncMsg='Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});break}
    if(w.status!==409&&w.status!==422)throw new Error(w.status);
   }
- }catch(e){const c=String(e.message);syncMsg=(c==='401'||c==='403')?'Token rejected – re-enter it in Budgets':c==='404'?'Repository not found – check name and token':'Offline – saved on this phone'}
+ }catch(e){const c=String(e.message);syncMsg=c==='pc'?'Passcode doesn’t match your other phone':(c==='401'||c==='403')?'Token rejected – re-enter it in Budgets':c==='404'?'Repository not found – check name and token':'Offline – saved on this phone'}
  busy=false;if(again){again=false;sync();return}soft();
 }
 function syncCard(){const g=GH();return g?`<div class="card"><b>Sync</b><p class="mu">Connected to ${esc(g.repo)}. Changes sync between your phones automatically.</p><button class="go ghost" onclick="sync()">Sync now</button><button class="go ghost" onclick="ghOff()">Disconnect this phone</button></div>`:`<div class="card"><b>Sync between phones</b><p class="mu">Enter your private data repository and access token.</p><label for="ghr">Repository (owner/name)</label><input id="ghr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><label for="ght">Access token</label><input id="ght" type="password" autocomplete="off"><button class="go" onclick="ghSave()">Save and sync</button><div id="gm" class="mu st-ov"></div></div>`}
 function ghSave(){const repo=$('#ghr').value.trim(),token=$('#ght').value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){$('#gm').textContent='Enter the repository as owner/name and paste a token.';return}try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(e){}syncMsg='Connecting…';sync()}
 function ghOff(){try{localStorage.removeItem('ledger_gh')}catch(e){}syncMsg='Sync is off';render()}
+let PC=null,K=null,SALT=null,hidAt=0;
+const b64=u=>{let t='';for(const x of u)t+=String.fromCharCode(x);return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function derive(pc,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pc),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function aesEnc(obj){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},K,new TextEncoder().encode(JSON.stringify(obj)));return{v:2,salt:SALT,iv:b64(iv),ct:b64(new Uint8Array(ct))}}
+async function aesDec(o,k){return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},k,un64(o.ct))))}
+async function saveLock(){try{localStorage.setItem('ledger_lock',JSON.stringify(await aesEnc({ok:1})))}catch(e){}}
+const LOCK=()=>{try{return JSON.parse(localStorage.getItem('ledger_lock'))}catch(e){return null}};
+function showLock(){
+ const has=!!LOCK();
+ $('#lk').innerHTML=`<div class="sheet" style="border-radius:24px;margin:auto;max-width:360px"><h1>${has?'Enter passcode':'Create passcode'}</h1><p class="mu">${has?'Unlock your ledger.':'Choose at least 6 characters. Use the same passcode on your other phone. It can’t be recovered if forgotten.'}</p><input id="pc1" type="password" autocomplete="off" placeholder="Passcode" onkeydown="if(event.key==='Enter')unlock()">${has?'':'<input id="pc2" type="password" autocomplete="off" placeholder="Confirm passcode" style="margin-top:8px">'}<div id="pe" class="st-ov mu" style="margin-top:8px"></div><button class="go" onclick="unlock()">${has?'Unlock':'Create passcode'}</button>${has?'<button class="go ghost" id="rs" onclick="resetPhone()">Forgot passcode? Reset this phone</button>':''}</div>`;
+ $('#lk').style.display='flex';setTimeout(()=>$('#pc1').focus(),50)}
+async function unlock(){
+ const p=$('#pc1').value,o=LOCK(),e=$('#pe');
+ try{
+  if(o){const k=await derive(p,un64(o.salt));await aesDec(o,k);PC=p;K=k;SALT=o.salt}
+  else{
+   if(p.length<6){e.textContent='Use at least 6 characters.';return}
+   if(p!==$('#pc2').value){e.textContent='Passcodes don’t match.';return}
+   SALT=b64(crypto.getRandomValues(new Uint8Array(16)));PC=p;K=await derive(p,un64(SALT));await saveLock()}
+  $('#lk').style.display='none';render();sync();
+ }catch(x){e.textContent='Wrong passcode.'}
+}
+function lockNow(){PC=K=null;showLock()}
+function resetPhone(){const b=$('#rs');if(!b.dataset.a){b.dataset.a=1;b.textContent='Tap again – erases data on this phone';return}
+ try{['ledger1','ledger_lock','ledger_gh'].forEach(k=>localStorage.removeItem(k))}catch(e){}location.reload()}
 let S=load(),tab='home',type='expense',armed=null;
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 let month=today().slice(0,7);
@@ -149,7 +178,7 @@ function render(){
   h=`<h1 style="margin-bottom:12px">Monthly budgets</h1><div class="card"><p class="mu" style="margin-top:0">Set a limit for each category. Leave blank for no limit.</p>`+
   EXP.map(c=>`<div class="bi"><label style="margin:0;color:var(--ink)" for="b_${c}">${c}</label><input id="b_${c}" inputmode="decimal" value="${S.budgets[c]||''}" placeholder="0" onchange="setB('${c}',this.value)"></div>`).join('')+
   `</div><div class="card"><label for="cur" style="margin-top:0">Currency</label><select id="cur" onchange="S.cur=this.value;S.upd=Date.now();save()">${['NZD','AUD','USD','EUR','GBP','JPY','CAD','SGD','INR'].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select></div>
-  ${syncCard()}<div class="card"><b>Backup</b><p class="mu">Copy the backup text somewhere safe, or paste it here to restore.</p>
+  ${syncCard()}<button class="go ghost" style="margin:0 0 12px" onclick="lockNow()">Lock now</button><div class="card"><b>Backup</b><p class="mu">Copy the backup text somewhere safe, or paste it here to restore.</p>
   <textarea id="bk" rows="4" placeholder="Backup text appears here"></textarea>
   <button class="go ghost" onclick="$('#bk').value=JSON.stringify(S);$('#bk').select()">Show backup</button>
   <button class="go ghost" onclick="restore()">Restore from text</button><div id="bm" class="mu"></div></div>`;
@@ -189,7 +218,7 @@ function addTx(){
  S.tx.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type,amount:a,cat:$('#cat').value,date:$('#dt').value,note:$('#nt').value.trim()});
  save();month=$('#dt').value.slice(0,7);closeSheet();tab=tab==='bud'?'home':tab;render();
 }
-render();sync();document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+showLock();document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(K&&Date.now()-hidAt>60000)lockNow();else sync()});
 </script>
 </body>
 </html>
