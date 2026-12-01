@@ -64,6 +64,7 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
 :root:not([data-theme="light"]) .ghost{color:var(--ink)}
 .bi{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0}
 .bi input{width:130px;text-align:right}
+.sheet{max-height:92vh;overflow:auto}
 #toast{position:fixed;left:50%;transform:translate(-50%,-20px);top:calc(12px + env(safe-area-inset-top,0px));z-index:30;background:var(--ok);color:#fff;padding:10px 16px;border-radius:14px;font-weight:700;opacity:0;pointer-events:none;transition:.25s;max-width:90%;text-align:center}
 #toast.show{opacity:1;transform:translate(-50%,0)}#toast.bad{background:var(--ov)}
 :root:not([data-theme="light"]) #toast{color:#07201f}
@@ -83,7 +84,7 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
   <div class="seg" id="seg"></div>
   <label for="amt">Amount</label><input id="amt" inputmode="decimal" placeholder="0.00">
   <label for="cat">Category</label><select id="cat"></select>
-  <label for="dt">Date</label><input id="dt" type="date">
+  <label for="dt">Date</label><input id="dt" type="date" onchange="rpChange()"><label for="rp">Repeat</label><select id="rp" onchange="rpChange()"><option value="">Does not repeat</option><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select><div id="rx" style="display:none"><div id="rw" style="display:none"><label for="rd">Day of week</label><select id="rd"><option value="0">Sunday</option><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option></select></div><div id="rm" class="mu" style="margin-top:6px"></div><label for="ru">Repeat until (optional)</label><input id="ru" type="date"></div>
   <label for="nt">Note (optional)</label><input id="nt" placeholder="e.g. Weekly groceries">
   <div id="err" class="st-ov mu" style="margin-top:8px"></div>
   <button class="go" onclick="addTx()">Save transaction</button>
@@ -95,18 +96,18 @@ const EXP=['Housing','Food','Transport','Bills','Health','Fun','Shopping','Other
 const INC=['Salary','Freelance','Other income'];
 const $=s=>document.querySelector(s);
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-function load(){try{const v=JSON.parse(localStorage.getItem('ledger1'));if(v&&Array.isArray(v.tx))return Object.assign({del:[],upd:0,budgets:{},cur:'NZD'},v)}catch(e){}return{tx:[],del:[],upd:0,budgets:{},cur:'NZD'}}
+function load(){try{const v=JSON.parse(localStorage.getItem('ledger1'));if(v&&Array.isArray(v.tx))return Object.assign({del:[],upd:0,budgets:{},cur:'NZD',bm:{},rec:[],rdel:[],cats:[]},v)}catch(e){}return{tx:[],del:[],upd:0,budgets:{},cur:'NZD',bm:{},rec:[],rdel:[],cats:[]}}
 function save(){try{localStorage.setItem('ledger1',JSON.stringify(S))}catch(e){}sync()}
 let syncMsg='',busy=false,again=false,man=false;
-function toast(m){const t=$('#toast');t.textContent=m;t.className='show'+(m.startsWith('Synced')||m==='Syncing…'||m==='Connecting…'?'':' bad');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',m==='Syncing…'?8000:3500)}
+function toast(m,ok){const t=$('#toast');t.textContent=m;t.className='show'+(ok||m.startsWith('Synced')||m==='Syncing…'||m==='Connecting…'?'':' bad');clearTimeout(toast.t);toast.t=setTimeout(()=>t.className='',m==='Syncing…'?8000:3500)}
 function syncNow(){man=true;syncMsg='Syncing…';toast(syncMsg);sync()}
 const GH=()=>{try{return JSON.parse(localStorage.getItem('ledger_gh'))}catch(e){return null}};
 const enc=t=>btoa(unescape(encodeURIComponent(t))),dec=b=>decodeURIComponent(escape(atob(b)));
 function merge(a,b){
  const del=[...new Set([...(a.del||[]),...(b.del||[])])],m=new Map();
  for(const t of [...(a.tx||[]),...(b.tx||[])])m.set(t.id,t);
- const base=(b.upd||0)>=(a.upd||0)?b:a;const bm={...(a.bm||{})};for(const k in (b.bm||{}))if(!bm[k]||b.bm[k].u>=bm[k].u)bm[k]=b.bm[k];
- return{tx:[...m.values()].filter(t=>!del.includes(t.id)),del,bm,budgets:base.budgets||{},cur:base.cur||'NZD',upd:Math.max(a.upd||0,b.upd||0)};
+ const base=(b.upd||0)>=(a.upd||0)?b:a;const bm={...(a.bm||{})};for(const k in (b.bm||{}))if(!bm[k]||b.bm[k].u>=bm[k].u)bm[k]=b.bm[k];const rdel=[...new Set([...(a.rdel||[]),...(b.rdel||[])])],rm=new Map();for(const r of [...(a.rec||[]),...(b.rec||[])])rm.set(r.id,r);const rec=[...rm.values()].filter(r=>!rdel.includes(r.id)),cats=[...new Set([...(a.cats||[]),...(b.cats||[])])];
+ return{tx:[...m.values()].filter(t=>!del.includes(t.id)),del,bm,rec,rdel,cats,budgets:base.budgets||{},cur:base.cur||'NZD',upd:Math.max(a.upd||0,b.upd||0)};
 }
 function soft(){if(!$('#ov').classList.contains('show')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select')))render()}
 function ghReq(method,body){const g=GH();return fetch(`https://api.github.com/repos/${g.repo}/contents/data.json`+(method==='GET'?'?_='+Date.now():''),{method,cache:'no-store',headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
@@ -121,7 +122,7 @@ async function sync(){
     if(o.v===2){let k=K;if(o.salt!==SALT)k=await derive(PC,un64(o.salt));try{remote=await aesDec(o,k)}catch(e){throw new Error('pc')}if(k!==K){K=k;SALT=o.salt;await saveLock()}}
     else if(Array.isArray(o.tx)){remote=o;legacy=true}}
    else if(r.status!==404)throw new Error(r.status);
-   const m=merge(remote,S);
+   const m=merge(remote,S);gen(m);
    if(sha&&!legacy&&JSON.stringify(m)===JSON.stringify(remote)){if(!again){S=m;localStorage.setItem('ledger1',JSON.stringify(S))}syncMsg='Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});break}
    const w=await ghReq('PUT',{message:'sync',content:enc(JSON.stringify(await aesEnc(m))),sha});
    if(w.ok){if(!again){S=m;localStorage.setItem('ledger1',JSON.stringify(S))}syncMsg='Synced '+new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});break}
@@ -165,7 +166,7 @@ async function joinDevice(){
   try{await aesDec(o,k)}catch(x){e.textContent='Wrong passcode.';return}
   PC=p;K=k;SALT=o.salt;await saveLock();
   try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(x){}
-  $('#lk').style.display='none';render();sync();
+  $('#lk').style.display='none';gen(S);render();sync();
  }catch(x){e.textContent='Something went wrong. Check your connection.'}
 }
 async function unlock(){
@@ -176,7 +177,7 @@ async function unlock(){
    if(p.length<6){e.textContent='Use at least 6 characters.';return}
    if(p!==$('#pc2').value){e.textContent='Passcodes don’t match.';return}
    SALT=b64(crypto.getRandomValues(new Uint8Array(16)));PC=p;K=await derive(p,un64(SALT));await saveLock()}
-  $('#lk').style.display='none';render();sync();
+  $('#lk').style.display='none';gen(S);render();sync();
  }catch(x){e.textContent='Wrong passcode.'}
 }
 function lockNow(){PC=K=null;showLock()}
@@ -197,7 +198,7 @@ function stat(spent,b){
  return['st-ok',fmt(b-spent)+' left',p];
 }
 function render(){
- $('#tabs').innerHTML=[['home','Overview'],['tx','Transactions'],['bud','Budgets']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
+ $('#tabs').innerHTML=[['home','Overview'],['tx','Transactions'],['rec','Recurring'],['bud','Budgets']].map(([k,l])=>`<button class="${tab===k?'on':''}" onclick="setTab('${k}')">${l}</button>`).join('');
  $('#fab').style.display=tab==='bud'?'none':'block';
  const list=S.tx.filter(t=>t.date.startsWith(month));
  const inc=list.filter(t=>t.type==='income').reduce((a,t)=>a+t.amount,0);
@@ -207,50 +208,90 @@ function render(){
  let h='';
  if(tab==='bud'){
   h=nav+`<div class="card"><p class="mu" style="margin-top:0">${ro?'Past months are locked so your history stays unchanged.':'Changes apply to '+mlabel()+' and later months. Earlier months keep their budgets. Leave blank for no limit.'}</p>`+
-  EXP.map(c=>`<div class="bi"><label style="margin:0;color:var(--ink)" for="b_${c}">${c}</label><input id="b_${c}" inputmode="decimal" value="${B[c]||''}" ${ro?'disabled':''} placeholder="0" onchange="setB('${c}',this.value)"></div>`).join('')+
-  `</div><div class="card"><label for="cur" style="margin-top:0">Currency</label><select id="cur" onchange="S.cur=this.value;S.upd=Date.now();save()">${['NZD','AUD','USD','EUR','GBP','JPY','CAD','SGD','INR'].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select></div>
+  EXPL().map((c,i)=>`<div class="bi"><label style="margin:0;color:var(--ink)" for="b_${i}">${esc(c)}</label><input id="b_${i}" inputmode="decimal" value="${B[c]||''}" ${ro?'disabled':''} placeholder="0" onchange="setB(${i},this.value)"></div>`).join('')+
+  `</div><div class="card"><b>New budget category</b><label for="nc">Name</label><input id="nc" placeholder="e.g. Pets" maxlength="24"><label for="na">Monthly limit (optional)</label><input id="na" inputmode="decimal" placeholder="0" ${ro?'disabled':''}><button class="go" onclick="addCat()">Add category</button><div id="cm" class="mu st-ov" style="margin-top:6px"></div></div><div class="card"><label for="cur" style="margin-top:0">Currency</label><select id="cur" onchange="S.cur=this.value;S.upd=Date.now();save()">${['NZD','AUD','USD','EUR','GBP','JPY','CAD','SGD','INR'].map(c=>`<option ${S.cur===c?'selected':''}>${c}</option>`).join('')}</select></div>
   ${syncCard()}<button class="go ghost" style="margin:0 0 12px" onclick="lockNow()">Lock now</button><div class="card"><b>Backup</b><p class="mu">Copy the backup text somewhere safe, or paste it here to restore.</p>
   <textarea id="bk" rows="4" placeholder="Backup text appears here"></textarea>
   <button class="go ghost" onclick="$('#bk').value=JSON.stringify(S);$('#bk').select()">Show backup</button>
   <button class="go ghost" onclick="restore()">Restore from text</button><div id="bm" class="mu"></div></div>`;
+ }else if(tab==='rec'){
+  h=`<h1 style="margin-bottom:12px">Recurring</h1>`;
+  const rs=S.rec||[];
+  if(!rs.length)h+=`<div class="card empty">No recurring transactions yet.<br>Tap + and choose Repeat.</div>`;
+  else h+=`<div class="card" style="padding:4px 16px">`+rs.map(r=>`<div class="tx"><div class="m"><div>${esc(r.note||r.cat)} · ${esc(r.cat)}</div><div class="mu">${rdesc(r)}</div></div><div class="${r.type==='income'?'inc':''}">${r.type==='income'?'+':'−'}${fmt(r.amount)}</div><button class="x ${armed===r.id?'arm':''}" onclick="delRec('${r.id}')" aria-label="Stop">${armed===r.id?'Stop?':'✕'}</button></div>`).join('')+`</div><p class="mu" style="padding:0 4px">Entries are added automatically on their due date. Stopping a rule keeps past entries.</p>`;
  }else if(tab==='tx'){
   h=nav;
   if(!list.length)h+=`<div class="card empty">No transactions in ${mlabel()}.<br>Tap + to add one.</div>`;
   else{
    const days=[...new Set(list.map(t=>t.date))].sort().reverse();
    h+=days.map(d=>`<div class="dh">${new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</div><div class="card" style="padding:4px 16px">`+
-    list.filter(t=>t.date===d).map(t=>`<div class="tx"><div class="m"><div>${esc(t.note||t.cat)}</div><div class="mu">${esc(t.cat)}</div></div><div class="${t.type==='income'?'inc':''}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</div><button class="x ${armed===t.id?'arm':''}" onclick="del('${t.id}')" aria-label="Delete">${armed===t.id?'Sure?':'✕'}</button></div>`).join('')+`</div>`).join('');
+    list.filter(t=>t.date===d).map(t=>`<div class="tx"><div class="m"><div>${esc(t.note||t.cat)}</div><div class="mu">${esc(t.cat)}${t.rid?' · ↻ recurring':''}</div></div><div class="${t.type==='income'?'inc':''}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</div><button class="x ${armed===t.id?'arm':''}" onclick="del('${t.id}')" aria-label="Delete">${armed===t.id?'Sure?':'✕'}</button></div>`).join('')+`</div>`).join('');
   }
  }else{
-  const tb=EXP.reduce((a,c)=>a+(+B[c]||0),0);
+  const tb=EXPL().reduce((a,c)=>a+(+B[c]||0),0);
   const[,m,p]=stat(exp,tb);
   h=nav+`<div class="card hero"><small>Net this month</small><div class="big">${fmt(inc-exp)}</div>
   <div class="two"><div><small>Income</small><b>${fmt(inc)}</b></div><div><small>Spent</small><b>${fmt(exp)}</b></div></div>
   ${tb?`<div class="bar" style="margin-top:16px"><i style="width:${Math.min(100,p)}%;background:${exp>tb?'var(--ov)':'#fff'}"></i></div><small>${exp>tb?'Over total budget by '+fmt(exp-tb):fmt(tb-exp)+' left of '+fmt(tb)+' budget'}</small>`:`<small style="display:block;margin-top:14px">Set budgets to track limits.</small>`}</div>`;
-  const rows=EXP.map(c=>{const sp=list.filter(t=>t.type==='expense'&&t.cat===c).reduce((a,t)=>a+t.amount,0),b=+B[c]||0;return{c,sp,b}}).filter(r=>r.sp||r.b);
+  const rows=EXPL().map(c=>{const sp=list.filter(t=>t.type==='expense'&&t.cat===c).reduce((a,t)=>a+t.amount,0),b=+B[c]||0;return{c,sp,b}}).filter(r=>r.sp||r.b);
   h+=`<div class="card"><b>Spending by category</b>`;
   if(!rows.length)h+=`<div class="empty">Nothing yet. Add an expense or set a budget.</div>`;
-  h+=rows.sort((a,b)=>b.sp-a.sp).map(r=>{const[cl,tx,pc]=stat(r.sp,r.b);return`<div class="row"><div class="rh"><span>${r.c}</span><span>${fmt(r.sp)}${r.b?' / '+fmt(r.b):''}</span></div><div class="bar"><i style="width:${r.b?Math.min(100,pc):0}%;background:var(--${cl==='st-ov'?'ov':cl==='st-wn'?'wn':'ok'})"></i></div><div class="mu ${cl}" style="margin-top:4px">${tx}</div></div>`}).join('')+`</div>`;
+  h+=rows.sort((a,b)=>b.sp-a.sp).map(r=>{const[cl,tx,pc]=stat(r.sp,r.b);return`<div class="row"><div class="rh"><span>${esc(r.c)}</span><span>${fmt(r.sp)}${r.b?' / '+fmt(r.b):''}</span></div><div class="bar"><i style="width:${r.b?Math.min(100,pc):0}%;background:var(--${cl==='st-ov'?'ov':cl==='st-wn'?'wn':'ok'})"></i></div><div class="mu ${cl}" style="margin-top:4px">${tx}</div></div>`}).join('')+`</div>`;
  }
  $('#app').innerHTML=h+`<p class="mu" style="text-align:center;font-size:13px">${syncMsg}</p>`;
 }
+const iso=dt=>dt.toISOString().slice(0,10);
+const DN=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function occ(r,td){
+ const end=r.end&&r.end<td?r.end:td,out=[];
+ const[y,m,d]=r.start.split('-').map(Number);const c=new Date(Date.UTC(y,m-1,d)),E=new Date(end+'T00:00:00Z');
+ if(r.freq==='monthly'||r.freq==='yearly'){
+  for(let i=0;i<700;i++){
+   const yy=r.freq==='yearly'?y+i:y,mm=r.freq==='yearly'?m-1:m-1+i;
+   const last=new Date(Date.UTC(yy,mm+1,0)).getUTCDate(),dt=new Date(Date.UTC(yy,mm,Math.min(d,last)));
+   if(dt>E)break;out.push(iso(dt))}
+  return out}
+ if(r.freq==='weekly'){while(c.getUTCDay()!==r.dow)c.setUTCDate(c.getUTCDate()+1)}
+ const step=r.freq==='weekly'?7:1;
+ for(;c<=E&&out.length<4000;c.setUTCDate(c.getUTCDate()+step))out.push(iso(c));
+ return out}
+function gen(st){const td=today(),have=new Set(st.tx.map(t=>t.id)),del=new Set(st.del||[]);let ch=false;
+ for(const r of st.rec||[])for(const d of occ(r,td)){const id='r'+r.id+d;if(!have.has(id)&&!del.has(id)){st.tx.push({id,type:r.type,amount:r.amount,cat:r.cat,date:d,note:r.note||'',rid:r.id});ch=true}}
+ return ch}
+function rdesc(r){const f=r.freq==='weekly'?'Every '+DN[r.dow]:r.freq==='monthly'?'Monthly on day '+(+r.start.slice(8)):r.freq==='yearly'?'Yearly on '+r.start.slice(5):'Daily';return f+' from '+r.start+(r.end?' until '+r.end:' (no end)')}
+function delRec(id){if(armed===id){S.rec=S.rec.filter(r=>r.id!==id);S.rdel=(S.rdel||[]).concat(id);armed=null;save()}else armed=id;render()}
+function rpChange(){const v=$('#rp').value,d=$('#dt').value;$('#rx').style.display=v?'block':'none';$('#rw').style.display=v==='weekly'?'block':'none';
+ $('#rm').textContent=v==='monthly'?`Repeats on day ${+d.slice(8)} of each month (shorter months use their last day).`:v==='yearly'?'Repeats every year on the same date.':v==='daily'?'Repeats every day.':'';
+ if(v==='weekly'&&d)$('#rd').value=new Date(d+'T00:00:00Z').getUTCDay()}
+function addCat(){const n=$('#nc').value.trim().slice(0,24),a=parseFloat($('#na').value),e=$('#cm');
+ if(!n){e.textContent='Enter a name.';return}
+ if(EXPL().concat(INC).some(c=>c.toLowerCase()===n.toLowerCase())){e.textContent='That category already exists.';return}
+ S.cats=(S.cats||[]).concat(n);
+ if(a>0&&month>=today().slice(0,7)){S.bm=S.bm||{};const b=Object.assign({},S.bm[month]?S.bm[month].b:effB(month));b[n]=a;S.bm[month]={u:Date.now(),b}}
+ save();render()}
+const EXPL=()=>EXP.concat(S.cats||[]);
 function effB(m){let best=null;for(const k in (S.bm||{}))if(k<=m&&(!best||k>best))best=k;return best?S.bm[best].b:(S.budgets||{})}
-function setB(c,v){const n=parseFloat(v);S.bm=S.bm||{};const b=Object.assign({},S.bm[month]?S.bm[month].b:effB(month));if(n>0)b[c]=n;else delete b[c];S.bm[month]={u:Date.now(),b};save()}
-function restore(){try{const v=JSON.parse($('#bk').value);if(!v||!Array.isArray(v.tx))throw 0;S={tx:v.tx,del:v.del||[],upd:Date.now(),bm:v.bm||{},budgets:v.budgets||{},cur:v.cur||'NZD'};save();render();$('#bm').textContent='Restored.'}catch(e){$('#bm').textContent='That text isn’t a valid backup.'}}
+function setB(i,v){const c=EXPL()[i];if(!c)return;const n=parseFloat(v);S.bm=S.bm||{};const b=Object.assign({},S.bm[month]?S.bm[month].b:effB(month));if(n>0)b[c]=n;else delete b[c];S.bm[month]={u:Date.now(),b};save()}
+function restore(){try{const v=JSON.parse($('#bk').value);if(!v||!Array.isArray(v.tx))throw 0;S={tx:v.tx,del:v.del||[],upd:Date.now(),bm:v.bm||{},rec:v.rec||[],rdel:v.rdel||[],cats:v.cats||[],budgets:v.budgets||{},cur:v.cur||'NZD'};save();render();$('#bm').textContent='Restored.'}catch(e){$('#bm').textContent='That text isn’t a valid backup.'}}
 function del(id){if(armed===id){S.tx=S.tx.filter(t=>t.id!==id);S.del.push(id);armed=null;save()}else armed=id;render()}
 function setType(t){type=t;fillCats()}
-function fillCats(){$('#cat').innerHTML=(type==='expense'?EXP:INC).map(c=>`<option>${c}</option>`).join('');
+function fillCats(){$('#cat').innerHTML=(type==='expense'?EXPL():INC).map(c=>`<option>${esc(c)}</option>`).join('');
  $('#seg').innerHTML=['expense','income'].map(t=>`<button class="${type===t?'on':''}" onclick="setType('${t}')">${t==='expense'?'Expense':'Income'}</button>`).join('')}
-function openSheet(){type='expense';fillCats();$('#amt').value='';$('#nt').value='';$('#err').textContent='';$('#dt').value=month===today().slice(0,7)?today():month+'-01';$('#ov').classList.add('show');setTimeout(()=>$('#amt').focus(),50)}
+function openSheet(){type='expense';fillCats();$('#amt').value='';$('#nt').value='';$('#err').textContent='';$('#dt').value=month===today().slice(0,7)?today():month+'-01';$('#rp').value='';$('#ru').value='';rpChange();$('#ov').classList.add('show');setTimeout(()=>$('#amt').focus(),50)}
 function closeSheet(){$('#ov').classList.remove('show')}
 function addTx(){
  const a=parseFloat($('#amt').value.replace(',','.'));
  if(!(a>0)){$('#err').textContent='Enter an amount greater than 0.';return}
  if(!$('#dt').value){$('#err').textContent='Choose a date.';return}
- S.tx.push({id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),type,amount:a,cat:$('#cat').value,date:$('#dt').value,note:$('#nt').value.trim()});
+ const rp=$('#rp').value,uid=Date.now().toString(36)+Math.random().toString(36).slice(2,5);
+ if(rp){const dt=$('#dt').value,un=$('#ru').value;
+  if(un&&un<dt){$('#err').textContent='The “until” date must be on or after the start date.';return}
+  S.rec=S.rec||[];S.rec.push({id:uid,type,amount:a,cat:$('#cat').value,note:$('#nt').value.trim(),freq:rp,dow:+$('#rd').value,start:dt,end:un});gen(S);
+  if(dt>today())toast('Recurring saved. First entry on '+dt,true)}
+ else S.tx.push({id:uid,type,amount:a,cat:$('#cat').value,date:$('#dt').value,note:$('#nt').value.trim()});
  save();month=$('#dt').value.slice(0,7);closeSheet();tab=tab==='bud'?'home':tab;render();
 }
-showLock();document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(K&&Date.now()-hidAt>60000)lockNow();else sync()});
+showLock();document.addEventListener('visibilitychange',()=>{if(document.hidden)hidAt=Date.now();else if(K&&Date.now()-hidAt>60000)lockNow();else{if(gen(S))render();sync()}});
 </script>
 </body>
 </html>
