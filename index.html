@@ -81,6 +81,8 @@ input,select,textarea{width:100%;font-size:16px;padding:12px;border-radius:12px;
  .cols2{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start}
  .cols{column-count:2;column-gap:20px}
  .card.cols{column-gap:36px}
+ .grid2{display:grid;grid-template-columns:1fr 1fr;gap:0 20px;align-items:start}
+ .grid2 .dh{margin:16px 4px 6px}
  .mn{max-width:520px;margin-left:auto;margin-right:auto}
  .hero .big{font-size:52px}
  .nav-center,nav button{font-size:14px}
@@ -242,7 +244,7 @@ function render(){
   if(!list.length)h+=`<div class="card empty">No transactions in ${mlabel()}.<br>Tap + to add one.</div>`;
   else{
    const days=[...new Set(list.map(t=>t.date))].sort().reverse();
-   h+='<div class="cols">'+days.map(d=>`<div class="dg"><div class="dh">${new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</div><div class="card" style="padding:4px 16px">`+
+   h+='<div class="grid2">'+days.map(d=>`<div class="dg"><div class="dh">${new Date(d+'T00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric',month:'short'})}</div><div class="card" style="padding:4px 16px">`+
     list.filter(t=>t.date===d).map(t=>`<div class="tx"><div class="m"><div>${esc(t.note||t.cat)}</div><div class="mu">${esc(t.cat)}${t.rid?' · ↻ recurring':''}</div></div><div class="${t.type==='income'?'inc':''}">${t.type==='income'?'+':'−'}${fmt(t.amount)}</div><button class="x ${armed===t.id?'arm':''}" onclick="del('${t.id}')" aria-label="Delete">${armed===t.id?'Sure?':'✕'}</button></div>`).join('')+`</div></div>`).join('')+'</div>';
   }
  }else{
