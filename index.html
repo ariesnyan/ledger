@@ -130,7 +130,8 @@ function merge(a,b){
  return{tx:[...m.values()].filter(t=>!del.includes(t.id)),del,bm,rec,rdel,cats,budgets:base.budgets||{},cur:base.cur||'NZD',upd:Math.max(a.upd||0,b.upd||0)};
 }
 function soft(){if(!$('#ov').classList.contains('show')&&!(document.activeElement&&document.activeElement.matches('input,textarea,select')))render()}
-function ghReq(method,body){const g=GH();return fetch(`https://api.github.com/repos/${g.repo}/contents/data.json`+(method==='GET'?'?_='+Date.now():''),{method,cache:'no-store',headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
+async function fileFor(token){const h=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));return 'data-'+[...new Uint8Array(h)].slice(0,6).map(b=>b.toString(16).padStart(2,'0')).join('')+'.json'}
+function ghReq(method,body){const g=GH();return fetch(`https://api.github.com/repos/${g.repo}/contents/${g.file||'data.json'}`+(method==='GET'?'?_='+Date.now():''),{method,cache:'no-store',headers:{Authorization:'Bearer '+g.token,Accept:'application/vnd.github+json'},body:body?JSON.stringify(body):undefined})}
 async function sync(){
  if(!K)return;if(!GH()){syncMsg='Sync is off – set it up in Budgets';return}
  if(busy){again=true;return}busy=true;
@@ -151,8 +152,8 @@ async function sync(){
  }catch(e){const c=String(e.message);syncMsg=c==='pc'?'Passcode doesn’t match your other phone':(c==='401'||c==='403')?'Token rejected – re-enter it in Budgets':c==='404'?'Repository not found – check name and token':'Offline – saved on this phone'}
  busy=false;if(again){again=false;sync();return}if(man||!syncMsg.startsWith('Synced'))toast(syncMsg);man=false;soft();
 }
-function syncCard(){const g=GH();return g?`<div class="card"><b>Sync</b><p class="mu">Connected to ${esc(g.repo)}. Changes sync between your phones automatically.</p><p class="mu" style="font-weight:700">Status: ${esc(syncMsg||'Not synced yet')}</p><button class="go ghost" onclick="syncNow()">Sync now</button><button class="go ghost" onclick="ghOff()">Disconnect this phone</button></div>`:`<div class="card"><b>Sync between phones</b><p class="mu">Enter your private data repository and access token.</p><label for="ghr">Repository (owner/name)</label><input id="ghr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><label for="ght">Access token</label><input id="ght" type="password" autocomplete="off"><button class="go" onclick="ghSave()">Save and sync</button><div id="gm" class="mu st-ov"></div></div>`}
-function ghSave(){const repo=$('#ghr').value.trim(),token=$('#ght').value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){$('#gm').textContent='Enter the repository as owner/name and paste a token.';return}try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(e){}syncMsg='Connecting…';man=true;toast(syncMsg);sync()}
+function syncCard(){const g=GH();return g?`<div class="card"><b>Sync</b><p class="mu">Connected to ${esc(g.repo)} (file: ${esc(g.file||'data.json')}). Changes sync between your phones automatically.</p><p class="mu" style="font-weight:700">Status: ${esc(syncMsg||'Not synced yet')}</p><button class="go ghost" onclick="syncNow()">Sync now</button><button class="go ghost" onclick="ghOff()">Disconnect this phone</button></div>`:`<div class="card"><b>Sync between phones</b><p class="mu">Enter your private data repository and access token.</p><label for="ghr">Repository (owner/name)</label><input id="ghr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><label for="ght">Access token</label><input id="ght" type="password" autocomplete="off"><button class="go" onclick="ghSave()">Save and sync</button><div id="gm" class="mu st-ov"></div></div>`}
+async function ghSave(){const repo=$('#ghr').value.trim(),token=$('#ght').value.trim();if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){$('#gm').textContent='Enter the repository as owner/name and paste a token.';return}const file=await fileFor(token);try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token,file}))}catch(e){}syncMsg='Connecting…';man=true;toast(syncMsg);sync()}
 function ghOff(){try{localStorage.removeItem('ledger_gh')}catch(e){}syncMsg='Sync is off';render()}
 let PC=null,K=null,SALT=null,hidAt=0;
 const b64=u=>{let t='';for(const x of u)t+=String.fromCharCode(x);return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
@@ -164,19 +165,20 @@ const LOCK=()=>{try{return JSON.parse(localStorage.getItem('ledger_lock'))}catch
 let joinMode=false;
 function setJoin(v){joinMode=v;showLock()}
 function showLock(){
- const has=!!LOCK(),j=!has&&joinMode;
- const T=has?'Enter passcode':j?'Join with existing passcode':'Create passcode';
- const P=has?'Unlock your ledger.':j?'For a new phone. Enter the same repository, a token made for this phone, and your existing passcode.':'First phone: choose at least 6 characters. You will use the same passcode on your other phone. It can’t be recovered if forgotten.';
- const F=j?`<input id="jr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><input id="jt" type="password" autocomplete="off" placeholder="Access token for this phone" style="margin-top:8px"><input id="jp" type="password" autocomplete="off" placeholder="Existing passcode" style="margin-top:8px" onkeydown="if(event.key==='Enter')joinDevice()">`:`<input id="pc1" type="password" autocomplete="off" placeholder="Passcode" onkeydown="if(event.key==='Enter')unlock()">${has?'':'<input id="pc2" type="password" autocomplete="off" placeholder="Confirm passcode" style="margin-top:8px">'}`;
- const B=j?'<button class="go" onclick="joinDevice()">Join</button><button class="go ghost" onclick="setJoin(false)">Back</button>':`<button class="go" onclick="unlock()">${has?'Unlock':'Create passcode'}</button>${has?'<button class="go ghost" id="rs" onclick="resetPhone()">Forgot passcode? Reset this phone</button>':'<button class="go ghost" onclick="setJoin(true)">Already use Ledger on another phone? Join it</button>'}`;
+ const has=!!LOCK(),iv=!has&&joinMode==='inv',j=!has&&joinMode===true;
+ const T=iv?'Use invite code':has?'Enter passcode':j?'Join with existing passcode':'Create passcode';
+ const P=iv?'Paste the invite code and PIN your admin gave you.':has?'Unlock your ledger.':j?'For a new phone. Enter the same repository, a token made for this phone, and your existing passcode.':'First phone: choose at least 6 characters. You will use the same passcode on your other phone. It can’t be recovered if forgotten.';
+ const F=iv?`<input id="ic" placeholder="Invite code" autocapitalize="off" autocorrect="off"><input id="ip" type="password" autocomplete="off" placeholder="Invite PIN" style="margin-top:8px" onkeydown="if(event.key==='Enter')inviteJoin()">`:j?`<input id="jr" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><input id="jt" type="password" autocomplete="off" placeholder="Access token for this phone" style="margin-top:8px"><input id="jp" type="password" autocomplete="off" placeholder="Existing passcode" style="margin-top:8px" onkeydown="if(event.key==='Enter')joinDevice()">`:`<input id="pc1" type="password" autocomplete="off" placeholder="Passcode" onkeydown="if(event.key==='Enter')unlock()">${has?'':'<input id="pc2" type="password" autocomplete="off" placeholder="Confirm passcode" style="margin-top:8px">'}`;
+ const B=iv?'<button class="go" onclick="inviteJoin()">Connect</button><button class="go ghost" onclick="setJoin(false)">Back</button>':j?'<button class="go" onclick="joinDevice()">Join</button><button class="go ghost" onclick="setJoin(false)">Back</button>':`<button class="go" onclick="unlock()">${has?'Unlock':'Create passcode'}</button>${has?'<button class="go ghost" id="rs" onclick="resetPhone()">Forgot passcode? Reset this phone</button>':'<button class="go ghost" onclick="setJoin(true)">Already use Ledger on another phone? Join it</button><button class="go ghost" onclick="setJoin(\'inv\')">I have an invite code</button>'}`;
  $('#lk').innerHTML=`<div class="sheet" style="border-radius:24px;margin:auto;max-width:360px"><h1>${T}</h1><p class="mu">${P}</p>${F}<div id="pe" class="st-ov mu" style="margin-top:8px"></div>${B}</div>`;
- $('#lk').style.display='flex';setTimeout(()=>{const f=$('#pc1')||$('#jr');if(f)f.focus()},50)}
+ $('#lk').style.display='flex';setTimeout(()=>{const f=$('#pc1')||$('#jr')||$('#ic');if(f)f.focus()},50)}
 async function joinDevice(){
  const repo=$('#jr').value.trim(),token=$('#jt').value.trim(),p=$('#jp').value,e=$('#pe');
  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token||!p){e.textContent='Fill in all three fields.';return}
  e.textContent='Checking…';
  try{
-  const r=await fetch(`https://api.github.com/repos/${repo}/contents/data.json?_=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+  const file=await fileFor(token);
+  const r=await fetch(`https://api.github.com/repos/${repo}/contents/${file}?_=${Date.now()}`,{cache:'no-store',headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
   if(r.status===401||r.status===403){e.textContent='Token rejected. Check it was made for this repository.';return}
   if(r.status===404){e.textContent='No data found. Check the repository name, and make sure your first phone has synced once.';return}
   if(!r.ok){e.textContent='Could not reach GitHub.';return}
@@ -185,10 +187,16 @@ async function joinDevice(){
   const k=await derive(p,un64(o.salt));
   try{await aesDec(o,k)}catch(x){e.textContent='Wrong passcode.';return}
   PC=p;K=k;SALT=o.salt;await saveLock();
-  try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token}))}catch(x){}
+  try{localStorage.setItem('ledger_gh',JSON.stringify({repo,token,file}))}catch(x){}
   $('#lk').style.display='none';gen(S);render();sync();
  }catch(x){e.textContent='Something went wrong. Check your connection.'}
 }
+async function inviteJoin(){
+ const e=$('#pe');
+ try{const o=JSON.parse(atob($('#ic').value.trim())),d=await aesDec(o,await derive($('#ip').value,un64(o.salt)));
+  if(!/^[\w.-]+\/[\w.-]+$/.test(d.r)||!d.t||!/^[\w.-]+\.json$/.test(d.f))throw 0;
+  localStorage.setItem('ledger_gh',JSON.stringify({repo:d.r,token:d.t,file:d.f}));joinMode=false;showLock()
+ }catch(x){e.textContent='Invite code or PIN is wrong.'}}
 async function unlock(){
  const p=$('#pc1').value,o=LOCK(),e=$('#pe');
  try{
