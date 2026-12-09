@@ -57,7 +57,7 @@ button{font:inherit;cursor:pointer}
 </div>
 </main>
 <script>
-const ADMIN_LOCK={"v":2,"salt":"IbAYvC8RQp3nzrtoEyFulQ==","iv":"ZlGpVQ+D+G+6yoBO","ct":"6DwEeuQtLAwtSIwDTeIwppKV2Mkk/+iW"};
+const ADMIN_LOCK={"v":2,"salt":"tbBJMIPECl7oIKhO9TdVgA==","iv":"4W5jSuDvGj0dKL5F","ct":"45ZAKZ790pRGCBfsWR3s4VUhbXF0mcAu"};
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const b64=u=>{let t='';for(const x of u)t+=String.fromCharCode(x);return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 async function derive(pc,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pc),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
