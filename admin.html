@@ -40,11 +40,10 @@ button{font:inherit;cursor:pointer}
  <div class="top"><h1>Ledger Admin</h1><button class="go ghost sm" onclick="location.reload()">Lock</button></div>
  <div class="g">
   <div>
+   <div class="card"><b>GitHub connection</b><p class="mu" id="gm"></p><div id="gf"><label for="ar">Repository (owner/name)</label><input id="ar" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off"><label for="at">GitHub access token (Contents: read and write)</label><input id="at" type="password" autocomplete="off"><div id="ge" class="bad"></div><button class="go" onclick="saveGH()">Save connection</button></div></div>
    <div class="card"><b>Create account</b>
     <label for="an">Account name</label><input id="an" placeholder="e.g. Brother">
-    <label for="ar">Repository (owner/name)</label><input id="ar" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off">
-    <label for="at">Access token for this account</label><input id="at" type="password" autocomplete="off">
-    <label for="af">Data file name</label><input id="af" placeholder="brother.json" autocapitalize="off" autocorrect="off">
+    <label for="af">Data file name (optional, defaults to the name)</label><input id="af" placeholder="brother.json" autocapitalize="off" autocorrect="off">
     <label for="ap">Invite PIN (4+ characters)</label><input id="ap" type="password" autocomplete="off">
     <div id="ae" class="bad"></div>
     <button class="go" onclick="addAcc()">Create account</button></div>
@@ -58,38 +57,44 @@ button{font:inherit;cursor:pointer}
 </div>
 </main>
 <script>
-const ADMIN_LOCK={"v":2,"salt":"wJ2tBhNmg6jwt5MHMaAHKQ==","iv":"G7YYl6+mzAViDrL4","ct":"Nugi73wPGeAQnJxPfzEbz8RhEQFQS9PR"};
+const ADMIN_LOCK={"v":2,"salt":"TrgAGNj4R3lTthoS5G/FmA==","iv":"YmimourcQbGZ/hSh","ct":"8dGI4nJYTT2RVWuxpRW0WDGkmEKwGWkw"};
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const b64=u=>{let t='';for(const x of u)t+=String.fromCharCode(x);return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
 async function derive(pc,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pc),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
 async function enc(obj,k,salt){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));return{v:2,salt,iv:b64(iv),ct:b64(new Uint8Array(ct))}}
 async function dec(o,k){return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},k,un64(o.ct))))}
-let K=null,A=[],armed=-1;
+let K=null,A=[],G=null,armed=-1;
 async function login(){
  try{const k=await derive($('#pw').value,un64(ADMIN_LOCK.salt));await dec(ADMIN_LOCK,k);K=k}catch(e){$('#le').textContent='Wrong passcode.';return}
- try{const s=JSON.parse(localStorage.getItem('ledger_admin'));A=s?(await dec(s,K)).accounts:[]}catch(e){A=[]}
- $('#lg').style.display='none';$('#ad').style.display='block';if(A.length)$('#ar').value=A[A.length-1].repo;list()}
-async function store(){try{localStorage.setItem('ledger_admin',JSON.stringify(await enc({accounts:A},K,ADMIN_LOCK.salt)))}catch(e){}}
+ try{const s=JSON.parse(localStorage.getItem('ledger_admin'));const d=s?await dec(s,K):{};A=d.accounts||[];G=d.gh||null}catch(e){A=[]}
+ $('#lg').style.display='none';$('#ad').style.display='block';ghView();list()}
+async function store(){try{localStorage.setItem('ledger_admin',JSON.stringify(await enc({accounts:A,gh:G},K,ADMIN_LOCK.salt)))}catch(e){}}
 async function mkLock(){const p=$('#np').value;if(p.length<8){$('#nl').value='Use at least 8 characters.';return}const s=crypto.getRandomValues(new Uint8Array(16));$('#nl').value=JSON.stringify(await enc({ok:1},await derive(p,s),b64(s)))}
 function list(){$('#al').innerHTML=A.length?A.map((a,i)=>`<div class="acc"><b>${esc(a.name)}</b><div class="mu">${esc(a.repo)} · ${esc(a.file)}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="go ghost sm" onclick="showInv(${i})">Show invite</button><button class="go ghost sm" onclick="rm(${i})">${armed===i?'Sure?':'Remove'}</button></div></div>`).join(''):'<p class="mu">No accounts yet.</p>'}
 function showInv(i){$('#ic').value=A[i].inv;$('#iv').style.display='block';$('#iv').scrollIntoView({behavior:'smooth',block:'nearest'})}
 async function rm(i){if(armed===i){A.splice(i,1);armed=-1;await store()}else armed=i;list()}
 function cp(){const t=$('#ic');t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}}
-async function addAcc(){
- const name=$('#an').value.trim(),repo=$('#ar').value.trim(),token=$('#at').value.trim(),file=$('#af').value.trim(),pin=$('#ap').value,e=$('#ae');
- if(!name||!token){e.textContent='Enter a name and a token.';return}
- if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){e.textContent='Enter the repository as owner/name.';return}
- if(!/^[\w.-]+\.json$/.test(file)){e.textContent='File name must end in .json (letters, numbers, - _ . only).';return}
- if(pin.length<4){e.textContent='PIN must be at least 4 characters.';return}
- if(A.some(a=>a.repo===repo&&a.file.toLowerCase()===file.toLowerCase())){e.textContent='That data file is already used by another account.';return}
+function ghView(){$('#gf').style.display=G?'none':'block';$('#gm').innerHTML=G?`Connected to <b>${esc(G.repo)}</b>. <a href="#" onclick="G=null;ghView();return false">Change</a>`:'Enter the repository and one GitHub token. New accounts are made from it, so no token is needed per account.'}
+async function saveGH(){
+ const repo=$('#ar').value.trim(),token=$('#at').value.trim(),e=$('#ge');
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo)||!token){e.textContent='Enter the repository as owner/name and a token.';return}
  e.textContent='Checking token…';
  try{const r=await fetch('https://api.github.com/repos/'+repo,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
   if(r.status===401){e.textContent='Token rejected.';return}
   if(!r.ok){e.textContent='This token can’t access that repository.';return}
   const j=await r.json();if(j.permissions&&j.permissions.push===false){e.textContent='Token needs Contents: read and write.';return}
  }catch(x){e.textContent='Could not reach GitHub.';return}
+ G={repo,token};await store();$('#at').value='';e.textContent='';ghView()}
+async function addAcc(){
+ const name=$('#an').value.trim(),pin=$('#ap').value,e=$('#ae');let file=$('#af').value.trim();
+ if(!G){e.textContent='Save the GitHub connection first.';return}
+ if(!name){e.textContent='Enter an account name.';return}
+ if(!file)file=name.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')+'.json';
+ if(!/^[\w.-]+\.json$/.test(file)){e.textContent='File name must end in .json (letters, numbers, - _ . only).';return}
+ if(pin.length<4){e.textContent='PIN must be at least 4 characters.';return}
+ if(A.some(a=>a.repo===G.repo&&a.file.toLowerCase()===file.toLowerCase())){e.textContent='That data file is already used by another account.';return}
  const s=crypto.getRandomValues(new Uint8Array(16));
- const inv=btoa(JSON.stringify(await enc({r:repo,t:token,f:file},await derive(pin,s),b64(s))));
- A.push({name,repo,file,inv});await store();
- ['an','at','af','ap'].forEach(id=>$('#'+id).value='');e.textContent='';list();showInv(A.length-1)}
+ const inv=btoa(JSON.stringify(await enc({r:G.repo,t:G.token,f:file},await derive(pin,s),b64(s))));
+ A.push({name,repo:G.repo,file,inv});await store();
+ ['an','af','ap'].forEach(id=>$('#'+id).value='');e.textContent='';list();showInv(A.length-1)}
 </script></body></html>
