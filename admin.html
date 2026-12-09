@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Ledger Admin</title>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#eaf0ef;--sf:#fff;--ink:#14282b;--mu:#5d7174;--ac:#0f5c63;--ok:#2f8f5b;--ov:#c8402f;--ln:#d5e0df;color-scheme:light;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media(prefers-color-scheme:dark){:root{--bg:#0e191b;--sf:#172528;--ink:#e6f0ef;--mu:#8ea6a8;--ac:#4fb3b9;--ok:#4cbf82;--ov:#ef6a58;--ln:#27393c;color-scheme:dark}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 16px/1.4 Figtree,system-ui,sans-serif}
+main{max-width:960px;margin:0 auto;padding:20px 16px 60px}
+h1{font-size:22px;margin:0 0 4px;font-weight:800}
+.card{background:var(--sf);border:1px solid var(--ln);border-radius:18px;padding:16px;margin-bottom:14px}
+.g{display:grid;gap:0 20px;align-items:start}
+@media(min-width:860px){.g{grid-template-columns:1fr 1fr}}
+.mu{color:var(--mu);font-size:14px}.bad{color:var(--ov);font-size:14px;margin-top:8px}
+label{display:block;font-size:14px;color:var(--mu);margin:10px 0 4px}
+input,textarea{width:100%;font:inherit;color:inherit;padding:12px;border-radius:12px;border:1px solid var(--ln);background:var(--bg)}
+button{font:inherit;cursor:pointer}
+.go{width:100%;margin-top:14px;padding:13px;border:0;border-radius:14px;background:var(--ac);color:#fff;font-weight:800}
+@media(prefers-color-scheme:dark){.go{color:#07201f}}
+.ghost{background:var(--bg);color:var(--ink);border:1px solid var(--ln)}
+.sm{margin-top:0;padding:8px 12px;width:auto;font-size:14px}
+.acc{padding:12px 0;border-top:1px solid var(--ln)}.acc:first-of-type{border-top:0}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
+</style></head><body><main>
+<div id="lg" class="card" style="max-width:380px;margin:10vh auto 0">
+ <h1>Admin login</h1><p class="mu">Enter the admin passcode.</p>
+ <input id="pw" type="password" autocomplete="off" placeholder="Admin passcode" onkeydown="if(event.key==='Enter')login()">
+ <div id="le" class="bad"></div>
+ <button class="go" onclick="login()">Unlock</button>
+ <details style="margin-top:16px"><summary class="mu">Change the admin passcode</summary>
+  <input id="np" type="password" placeholder="New passcode (8+ characters)" style="margin-top:8px">
+  <button class="go ghost" onclick="mkLock()">Generate new lock</button>
+  <textarea id="nl" rows="3" readonly style="margin-top:8px"></textarea>
+  <p class="mu">Replace the <b>ADMIN_LOCK</b> line in admin.html with this text. Accounts saved in this browser under the old passcode are cleared.</p></details>
+</div>
+<div id="ad" style="display:none">
+ <div class="top"><h1>Ledger Admin</h1><button class="go ghost sm" onclick="location.reload()">Lock</button></div>
+ <div class="g">
+  <div>
+   <div class="card"><b>Create account</b>
+    <label for="an">Account name</label><input id="an" placeholder="e.g. Brother">
+    <label for="ar">Repository (owner/name)</label><input id="ar" placeholder="yourname/ledger-data" autocapitalize="off" autocorrect="off">
+    <label for="at">Access token for this account</label><input id="at" type="password" autocomplete="off">
+    <label for="af">Data file name</label><input id="af" placeholder="brother.json" autocapitalize="off" autocorrect="off">
+    <label for="ap">Invite PIN (4+ characters)</label><input id="ap" type="password" autocomplete="off">
+    <div id="ae" class="bad"></div>
+    <button class="go" onclick="addAcc()">Create account</button></div>
+   <div class="card" id="iv" style="display:none"><b>Invite code</b>
+    <p class="mu">Send this code to the user, and send the PIN in a separate message. In Ledger they tap “I have an invite code”.</p>
+    <textarea id="ic" rows="4" readonly></textarea><button class="go ghost" onclick="cp()">Copy invite code</button></div>
+  </div>
+  <div class="card"><b>Accounts</b><div id="al"></div>
+   <p class="mu">Devices that use the same invite share the same data file. Removing an account here doesn’t revoke its token: delete the token in GitHub to cut access.</p></div>
+ </div>
+</div>
+</main>
+<script>
+const ADMIN_LOCK={"v":2,"salt":"TrgAGNj4R3lTthoS5G/FmA==","iv":"YmimourcQbGZ/hSh","ct":"8dGI4nJYTT2RVWuxpRW0WDGkmEKwGWkw"};
+const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const b64=u=>{let t='';for(const x of u)t+=String.fromCharCode(x);return btoa(t)},un64=t=>Uint8Array.from(atob(t),c=>c.charCodeAt(0));
+async function derive(pc,salt){const m=await crypto.subtle.importKey('raw',new TextEncoder().encode(pc),'PBKDF2',false,['deriveKey']);return crypto.subtle.deriveKey({name:'PBKDF2',salt,iterations:250000,hash:'SHA-256'},m,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+async function enc(obj,k,salt){const iv=crypto.getRandomValues(new Uint8Array(12));const ct=await crypto.subtle.encrypt({name:'AES-GCM',iv},k,new TextEncoder().encode(JSON.stringify(obj)));return{v:2,salt,iv:b64(iv),ct:b64(new Uint8Array(ct))}}
+async function dec(o,k){return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:un64(o.iv)},k,un64(o.ct))))}
+let K=null,A=[],armed=-1;
+async function login(){
+ try{const k=await derive($('#pw').value,un64(ADMIN_LOCK.salt));await dec(ADMIN_LOCK,k);K=k}catch(e){$('#le').textContent='Wrong passcode.';return}
+ try{const s=JSON.parse(localStorage.getItem('ledger_admin'));A=s?(await dec(s,K)).accounts:[]}catch(e){A=[]}
+ $('#lg').style.display='none';$('#ad').style.display='block';if(A.length)$('#ar').value=A[A.length-1].repo;list()}
+async function store(){try{localStorage.setItem('ledger_admin',JSON.stringify(await enc({accounts:A},K,ADMIN_LOCK.salt)))}catch(e){}}
+async function mkLock(){const p=$('#np').value;if(p.length<8){$('#nl').value='Use at least 8 characters.';return}const s=crypto.getRandomValues(new Uint8Array(16));$('#nl').value=JSON.stringify(await enc({ok:1},await derive(p,s),b64(s)))}
+function list(){$('#al').innerHTML=A.length?A.map((a,i)=>`<div class="acc"><b>${esc(a.name)}</b><div class="mu">${esc(a.repo)} · ${esc(a.file)}</div><div style="display:flex;gap:8px;margin-top:8px"><button class="go ghost sm" onclick="showInv(${i})">Show invite</button><button class="go ghost sm" onclick="rm(${i})">${armed===i?'Sure?':'Remove'}</button></div></div>`).join(''):'<p class="mu">No accounts yet.</p>'}
+function showInv(i){$('#ic').value=A[i].inv;$('#iv').style.display='block';$('#iv').scrollIntoView({behavior:'smooth',block:'nearest'})}
+async function rm(i){if(armed===i){A.splice(i,1);armed=-1;await store()}else armed=i;list()}
+function cp(){const t=$('#ic');t.select();try{navigator.clipboard.writeText(t.value)}catch(e){document.execCommand('copy')}}
+async function addAcc(){
+ const name=$('#an').value.trim(),repo=$('#ar').value.trim(),token=$('#at').value.trim(),file=$('#af').value.trim(),pin=$('#ap').value,e=$('#ae');
+ if(!name||!token){e.textContent='Enter a name and a token.';return}
+ if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){e.textContent='Enter the repository as owner/name.';return}
+ if(!/^[\w.-]+\.json$/.test(file)){e.textContent='File name must end in .json (letters, numbers, - _ . only).';return}
+ if(pin.length<4){e.textContent='PIN must be at least 4 characters.';return}
+ if(A.some(a=>a.repo===repo&&a.file.toLowerCase()===file.toLowerCase())){e.textContent='That data file is already used by another account.';return}
+ e.textContent='Checking token…';
+ try{const r=await fetch('https://api.github.com/repos/'+repo,{headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json'}});
+  if(r.status===401){e.textContent='Token rejected.';return}
+  if(!r.ok){e.textContent='This token can’t access that repository.';return}
+  const j=await r.json();if(j.permissions&&j.permissions.push===false){e.textContent='Token needs Contents: read and write.';return}
+ }catch(x){e.textContent='Could not reach GitHub.';return}
+ const s=crypto.getRandomValues(new Uint8Array(16));
+ const inv=btoa(JSON.stringify(await enc({r:repo,t:token,f:file},await derive(pin,s),b64(s))));
+ A.push({name,repo,file,inv});await store();
+ ['an','at','af','ap'].forEach(id=>$('#'+id).value='');e.textContent='';list();showInv(A.length-1)}
+</script></body></html>
